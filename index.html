@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>化學平衡 Chem Equilibrium</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#0f172a;color:#e8eef7}
+header{padding:20px 16px 8px;max-width:1080px;margin:auto}h1{margin:0;font-size:1.7rem}.sub{color:#9fb3c8;margin:6px 0;line-height:1.6}
+main{max-width:1080px;margin:auto;padding:12px 16px 24px;display:grid;gap:14px}
+@media(min-width:880px){main{grid-template-columns:1.35fr 1fr}}
+.card{background:#16213a;border:1px solid #2a3d63;border-radius:16px;padding:16px}
+canvas{width:100%;height:auto;display:block;background:#0a1120;border:1px solid #2a3d63;border-radius:12px}
+button{font:inherit;background:#1e2f4f;color:#e8eef7;border:1px solid #38507c;border-radius:999px;padding:8px 14px;cursor:pointer}
+button:hover,button.on{background:#2563eb;color:#fff;border-color:#2563eb}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.muted{color:#9fb3c8;font-size:.92rem;line-height:1.65}label{font-size:.94rem;display:block;margin:12px 0 4px}
+input[type=range]{width:100%;accent-color:#f59e0b}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.stat{background:#0d1730;border:1px solid #2a3d63;border-radius:12px;padding:10px}.stat b{font-size:1.25rem;display:block}
+#lechat{background:#172554;border:1px solid #365aa8;border-radius:12px;padding:12px;line-height:1.7;min-height:96px}
+.legend span{display:inline-flex;gap:6px;align-items:center;margin-right:14px}.dot{width:16px;height:16px;border-radius:50%;display:inline-block;border:1px solid #fff6}
+footer{max-width:1080px;margin:auto;padding:0 16px 28px;color:#7d90aa;font-size:.85rem;line-height:1.6}
+.eq{font-size:1.15rem;text-align:center;background:#0d1730;border-radius:12px;padding:12px}
+</style></head><body>
+<header><h1>⚖️ 化學平衡</h1><p class="sub">粒子模擬可逆反應，觀察濃度如何趨向平衡，以及勒沙特列原理（Le Chatelier）如何預測擾動後的移動方向。數值為教學模型約略值。</p></header>
+<main>
+<section class="card">
+<p class="eq">N₂O₄（g） ⇌ 2 NO₂（g）<br><span class="muted">無色四氧化二氮 ⇌ 紅棕色二氧化氮</span></p>
+<canvas id="box" width="680" height="420" aria-label="粒子模擬盒"></canvas>
+<div class="row legend"><span><i class="dot" style="background:#e2e8f0"></i>N₂O₄（大、淡色）</span>
+<span><i class="dot" style="background:#b45309"></i>NO₂（小、紅棕）</span></div>
+<div class="row"><button id="playBtn" class="on">⏸ 暫停</button><button id="stepBtn">單步</button>
+<button id="resetBtn">重設</button>
+<label style="display:inline;margin:0"><input type="checkbox" id="endo" checked> 正反應吸熱（ΔH &gt; 0）</label></div>
+<h3>濃度–時間圖</h3><canvas id="chart" width="680" height="240" aria-label="濃度時間圖"></canvas>
+<p class="muted">白線＝[N₂O₄]，橘線＝[NO₂]（mol/L，教學換算）。平衡時兩線大致水平，但微觀正、逆反應仍持續（動態平衡）。</p>
+</section>
+<aside class="card">
+<h2 style="margin-top:0">即時讀數</h2>
+<div class="stats">
+<div class="stat">N₂O₄ 粒子<b id="nA">–</b><span class="muted" id="cA"></span></div>
+<div class="stat">NO₂ 粒子<b id="nB">–</b><span class="muted" id="cB"></span></div>
+<div class="stat">平衡常數 K<sub>c</sub><b id="kval">–</b><span class="muted">由溫度決定</span></div>
+<div class="stat">反應商 Q<b id="qval">–</b><span class="muted" id="direction"></span></div>
+</div>
+<label>溫度 <b id="tempVal"></b>（影響 K 與粒子速度）</label>
+<input id="temp" type="range" min="220" max="400" step="1" value="298">
+<label>容器體積 <b id="volVal"></b>（壓縮／膨脹）</label>
+<input id="volume" type="range" min="0.5" max="2" step="0.1" value="1">
+<h3>加入／移除物質</h3>
+<div class="row"><button data-add="A">＋ N₂O₄ ×10</button><button data-add="B">＋ NO₂ ×10</button></div>
+<div class="row"><button data-remove="A">－ N₂O₄ ×10</button><button data-remove="B">－ NO₂ ×10</button></div>
+<h3>🧭 勒沙特列原理解說</h3><div id="lechat"></div>
+<p class="muted">模型說明：每一步以機率發生正反應（N₂O₄→2NO₂）與逆反應（2NO₂→N₂O₄），速率比由 K 決定；濃度以「粒子數 ÷ (50×體積)」換算為教學用 mol/L。真實 K 隨溫度以 van’t Hoff 關係近似，非實驗數據。</p>
+</aside>
+</main>
+<footer>免責聲明：本頁為教育／資訊用途的靜態模擬，平衡常數、濃度換算與反應速率皆為教學約略模型，不代表真實實驗值，亦不應作為實驗設計、安全或工程決策依據。NO₂ 為有毒氣體，實際操作須遵循專業規範。所有運算皆在本機完成。</footer>
+<script>
+"use strict";
+var R=8.314, TREF=298, KREF=0.40, DH=57000; /* J/mol, approx for N2O4 dissociation */
+var state={A:40,B:0,temp:298,volume:1,endothermic:true,playing:true,t:0,history:[],particles:[],message:""};
+function $(id){return document.getElementById(id);}
+function computeK(temp,endothermic){
+ var dh=endothermic?DH:-DH;
+ return KREF*Math.exp(-dh/R*(1/temp-1/TREF));
+}
+function conc(n){return n/(50*state.volume);}
+function computeQ(A,B,volume){
+ A=A===undefined?state.A:A;B=B===undefined?state.B:B;volume=volume===undefined?state.volume:volume;
+ if(A<=0)return B>0?Infinity:0;
+ var cB=B/(50*volume),cA=A/(50*volume);return cB*cB/cA;
+}
+function direction(Q,K){
+ if(!isFinite(Q))return"reverse";
+ if(Math.abs(Q-K)<=0.08*Math.max(K,1e-9))return"equilibrium";
+ return Q<K?"forward":"reverse";
+}
+function rates(){
+ var K=computeK(state.temp,state.endothermic);
+ var kf=0.030*Math.sqrt(state.temp/TREF);           /* per A per tick */
+ var kr=kf/(50*K);                                  /* per B-pair, so kf[A]=kr[B]^2/V at eq */
+ return{kf:kf,kr:kr,K:K};
+}
+function stochastic(x){var f=Math.floor(x);return f+(Math.random()<x-f?1:0);}
+function syncParticles(){
+ var want={A:state.A,B:state.B},have={A:0,B:0};
+ state.particles.forEach(function(p){have[p.type]++;});
+ ["A","B"].forEach(function(type){
+   while(have[type]<want[type]){state.particles.push(makeParticle(type));have[type]++;}
+   while(have[type]>want[type]){
+     for(var i=state.particles.length-1;i>=0;i--)if(state.particles[i].type===type){state.particles.splice(i,1);break;}
+     have[type]--;
+   }
+ });
+}
+function makeParticle(type){
+ var sp=(0.6+Math.random()*0.9)*Math.sqrt(state.temp/TREF);
+ var ang=Math.random()*Math.PI*2;
+ return{type:type,x:0.05+Math.random()*0.9,y:0.05+Math.random()*0.9,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp};
+}
+function moveParticles(){
+ var w=Math.sqrt(state.volume); /* box linear scale */
+ state.particles.forEach(function(p){
+   p.x+=p.vx*0.006/w;p.y+=p.vy*0.006/w;
+   if(p.x<0.02||p.x>0.98)p.vx*=-1;if(p.y<0.02||p.y>0.98)p.vy*=-1;
+   p.x=Math.max(0.02,Math.min(0.98,p.x));p.y=Math.max(0.02,Math.min(0.98,p.y));
+ });
+}
+function step(n){
+ n=n||1;
+ for(var s=0;s<n;s++){
+   var r=rates();
+   var fwd=Math.min(state.A,stochastic(r.kf*state.A));
+   var rev=Math.min(Math.floor(state.B/2),stochastic(r.kr*state.B*(state.B-1)/state.volume));
+   state.A+=rev-fwd;state.B+=2*fwd-2*rev;state.t++;
+   state.history.push({t:state.t,A:state.A,B:state.B,cA:conc(state.A),cB:conc(state.B)});
+   if(state.history.length>600)state.history.shift();
+ }
+ syncParticles();moveParticles();render();return{A:state.A,B:state.B,t:state.t};
+}
+function explain(html){state.message=html;$("lechat").innerHTML=html;}
+function equilibriumNote(){
+ var K=computeK(state.temp,state.endothermic),Q=computeQ(),d=direction(Q,K);
+ if(d==="forward")return"目前 Q &lt; K，淨反應向右（生成 NO₂），直到 Q = K。";
+ if(d==="reverse")return"目前 Q &gt; K，淨反應向左（生成 N₂O₄），直到 Q = K。";
+ return"目前 Q ≈ K，系統接近平衡：正、逆速率相等（動態平衡），宏觀濃度大致不變。";
+}
+function addSpecies(type,n){
+ n=n||10;
+ if(type==="A")state.A+=n;else state.B+=n;
+ syncParticles();
+ explain("<b>加入 "+(type==="A"?"反應物 N₂O₄":"產物 NO₂")+" ×"+n+"：</b>"+
+   (type==="A"?"反應物濃度上升，Q 變小，平衡向右移動以消耗部分 N₂O₄、生成更多 NO₂。"
+              :"產物濃度上升，Q 變大，平衡向左移動以消耗部分 NO₂、生成 N₂O₄。")+"<br>"+equilibriumNote());
+ render();return{A:state.A,B:state.B};
+}
+function removeSpecies(type,n){
+ n=n||10;
+ if(type==="A")state.A=Math.max(0,state.A-n);else state.B=Math.max(0,state.B-n);
+ syncParticles();
+ explain("<b>移除 "+(type==="A"?"反應物 N₂O₄":"產物 NO₂")+" ×"+n+"：</b>"+
+   (type==="A"?"反應物減少，Q 變大，平衡向左移動以補充 N₂O₄。"
+              :"產物減少，Q 變小，平衡向右移動以補充 NO₂。")+"<br>"+equilibriumNote());
+ render();return{A:state.A,B:state.B};
+}
+function setTemp(temp){
+ var old=state.temp;state.temp=Math.max(220,Math.min(400,temp));
+ $("temp").value=state.temp;
+ var up=state.temp>old;
+ explain("<b>"+(up?"升溫":"降溫")+"至 "+state.temp+" K：</b>"+
+   (state.endothermic
+     ?"正反應吸熱，升溫使 K 變大、平衡向右（生成 NO₂，顏色加深）；降溫則相反。"
+     :"已切換為正反應放熱，升溫使 K 變小、平衡向左（生成 N₂O₄）；降溫則相反。")+
+   "<br>現在 K ≈ "+computeK(state.temp,state.endothermic).toFixed(3)+"。"+equilibriumNote());
+ render();return state.temp;
+}
+function setVolume(v){
+ var old=state.volume;state.volume=Math.max(0.5,Math.min(2,v));$("volume").value=state.volume;
+ explain("<b>"+(state.volume<old?"壓縮（體積變小、壓力上升）":"膨脹（體積變大、壓力下降）")+"至 "+state.volume.toFixed(1)+"×：</b>"+
+   "氣體莫耳數左邊 1、右邊 2。壓縮時平衡向氣體較少的一邊（左，N₂O₄）移動；膨脹時向右（2 NO₂）移動。K 本身不因體積改變（只受溫度影響）。<br>"+equilibriumNote());
+ render();return state.volume;
+}
+function setEndothermic(on){
+ state.endothermic=!!on;$("endo").checked=state.endothermic;
+ explain("<b>切換為正反應"+(on?"吸熱（ΔH &gt; 0，如真實 N₂O₄ 分解）":"放熱（ΔH &lt; 0，假設情境）")+"：</b>"+
+   "溫度對 K 的影響方向隨之反轉。現在 K ≈ "+computeK(state.temp,state.endothermic).toFixed(3)+"。<br>"+equilibriumNote());
+ render();return state.endothermic;
+}
+function reset(){
+ state.A=40;state.B=0;state.t=0;state.history=[];state.particles=[];
+ syncParticles();
+ explain("<b>起始狀態：</b>只有 N₂O₄，Q = 0 &lt; K，正反應開始進行；NO₂ 累積後逆反應逐漸加快，最終正、逆速率相等而達動態平衡。");
+ render();
+}
+var box=$("box"),bctx=box&&box.getContext?box.getContext("2d"):null;
+var chart=$("chart"),cctx=chart&&chart.getContext?chart.getContext("2d"):null;
+function drawBox(){
+ if(!bctx)return;var w=box.width,h=box.height,scale=Math.sqrt(state.volume);
+ var bw=w*0.92*Math.min(1,scale),bh=h*0.9*Math.min(1,scale),x0=(w-bw)/2,y0=(h-bh)/2;
+ bctx.clearRect(0,0,w,h);
+ /* brown tint grows with NO2 fraction */
+ var frac=state.B/Math.max(1,state.A+state.B);
+ bctx.fillStyle="rgba(180,83,9,"+(frac*0.28).toFixed(3)+")";bctx.fillRect(x0,y0,bw,bh);
+ bctx.strokeStyle="#64748b";bctx.lineWidth=3;bctx.strokeRect(x0,y0,bw,bh);
+ state.particles.forEach(function(p){
+   var x=x0+p.x*bw,y=y0+p.y*bh;
+   if(p.type==="A"){ /* dimer: two pale lobes */
+     bctx.fillStyle="#e2e8f0";
+     bctx.beginPath();bctx.arc(x-7,y,9,0,7);bctx.fill();
+     bctx.beginPath();bctx.arc(x+7,y,9,0,7);bctx.fill();
+     bctx.strokeStyle="#94a3b8";bctx.lineWidth=1;bctx.stroke();
+   }else{
+     bctx.fillStyle="#d97706";bctx.beginPath();bctx.arc(x,y,8,0,7);bctx.fill();
+     bctx.fillStyle="#fbbf24";bctx.beginPath();bctx.arc(x-2.5,y-2.5,2.6,0,7);bctx.fill();
+   }
+ });
+}
+function drawChart(){
+ if(!cctx)return;var w=chart.width,h=chart.height,pad=38;
+ cctx.clearRect(0,0,w,h);cctx.strokeStyle="#334155";cctx.lineWidth=1;
+ cctx.strokeRect(pad,10,w-pad-10,h-40);
+ cctx.fillStyle="#94a3b8";cctx.font="12px system-ui";cctx.fillText("mol/L",4,20);cctx.fillText("時間 →",w-60,h-8);
+ var hist=state.history;if(hist.length<2)return;
+ var maxC=Math.max(0.2,Math.max.apply(null,hist.map(function(p){return Math.max(p.cA,p.cB);}))*1.15);
+ [["cA","#e2e8f0"],["cB","#f59e0b"]].forEach(function(pair){
+   cctx.strokeStyle=pair[1];cctx.lineWidth=2.5;cctx.beginPath();
+   hist.forEach(function(p,i){var x=pad+(w-pad-10)*i/(hist.length-1),y=10+(h-50)*(1-p[pair[0]]/maxC);
+     i?cctx.lineTo(x,y):cctx.moveTo(x,y);});
+   cctx.stroke();
+ });
+}
+function render(){
+ var K=computeK(state.temp,state.endothermic),Q=computeQ(),d=direction(Q,K);
+ $("nA").textContent=state.A;$("nB").textContent=state.B;
+ $("cA").textContent="["+"N₂O₄] ≈ "+conc(state.A).toFixed(3)+" mol/L";
+ $("cB").textContent="[NO₂] ≈ "+conc(state.B).toFixed(3)+" mol/L";
+ $("kval").textContent=K.toFixed(3);
+ $("qval").textContent=isFinite(Q)?Q.toFixed(3):"∞";
+ $("direction").textContent=d==="forward"?"Q<K：淨向右 →":d==="reverse"?"Q>K：淨向左 ←":"Q≈K：接近平衡";
+ $("tempVal").textContent=state.temp+" K（"+(state.temp-273)+" °C）";
+ $("volVal").textContent=state.volume.toFixed(1)+"×";
+ drawBox();drawChart();
+}
+/* wiring */
+$("temp").addEventListener("input",function(e){setTemp(+e.target.value);});
+$("volume").addEventListener("input",function(e){setVolume(+e.target.value);});
+$("endo").addEventListener("change",function(e){setEndothermic(e.target.checked);});
+Array.prototype.forEach.call(document.querySelectorAll("[data-add]"),function(b){b.addEventListener("click",function(){addSpecies(b.dataset.add,10);});});
+Array.prototype.forEach.call(document.querySelectorAll("[data-remove]"),function(b){b.addEventListener("click",function(){removeSpecies(b.dataset.remove,10);});});
+$("stepBtn").addEventListener("click",function(){step(1);});
+$("resetBtn").addEventListener("click",reset);
+var timer=null;
+function setPlaying(on){state.playing=on;$("playBtn").textContent=on?"⏸ 暫停":"▶ 播放";$("playBtn").classList.toggle("on",on);
+ if(timer)clearInterval(timer);timer=on?setInterval(function(){step(1);},90):null;return on;}
+$("playBtn").addEventListener("click",function(){setPlaying(!state.playing);});
+reset();setPlaying(true);
+window.__app={state:state,computeK:computeK,computeQ:computeQ,direction:direction,rates:rates,step:step,
+ addSpecies:addSpecies,removeSpecies:removeSpecies,setTemp:setTemp,setVolume:setVolume,
+ setEndothermic:setEndothermic,reset:reset,setPlaying:setPlaying,conc:conc,render:render};
+</script></body></html>
